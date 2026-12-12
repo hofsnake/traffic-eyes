@@ -189,6 +189,7 @@
       if (c.miles != null) bits.push("about mile " + c.miles + " from San Angelo");
       if (c.off_route > 8) bits.push("about " + Math.round(c.off_route) + " miles off the main route");
       if (bits.length) h += '<p class="meta">' + esc(bits.join(" · ")) + "</p>";
+      if (c.second) { var sp = String(c.second).split(":"); h += '<p class="meta">Second opinion from ' + esc(sp[0]) + ": " + esc(sp[1] === "confirmed" ? "confirmed the first read" : sp[1] === "overturned" ? "did not see the problem, so this shows its verdict" : "was unavailable") + "</p>"; }
       if (c.fun) h += '<p class="fun">👀 ' + esc(c.fun) + "</p>";
       if (c.dt) h += '<p class="live-row"><button class="live-btn" id="lb-live-btn">▶ Watch live</button> <span class="meta">Public live video from DriveTexas, muted</span></p>';
     }
