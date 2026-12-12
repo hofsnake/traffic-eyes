@@ -20,6 +20,19 @@
 
 <section id="verdict" class="verdict" aria-live="polite"></section>
 
+<section id="trip" class="tripbox" hidden>
+  <form id="trip-form" autocomplete="off">
+    <div class="trip-row">
+      <input id="trip-q" type="search" placeholder="Where to? A city, address or place in Texas" enterkeyhint="go" aria-label="Destination">
+      <button id="trip-go" type="submit">Show cameras</button>
+    </div>
+    <ul id="trip-sugg" class="sugg" hidden></ul>
+  </form>
+  <div id="trip-quick" class="quick"></div>
+  <p id="trip-status" class="tiny" aria-live="polite"></p>
+  <p class="tiny">Custom trips have no AI read. Cameras within about 1 mile of the road, in driving order from San Angelo.</p>
+</section>
+
 <main>
   <div id="map" aria-label="Map of the route and camera pins"></div>
   <div class="legend">
@@ -34,6 +47,7 @@
 
 <footer>
   <p>Pictures come from public TxDOT road cameras and refresh when the site is updated. Where a camera has a public live video feed, the photo card has a Watch live button. An AI model reads each snapshot, so its notes can be wrong. Treat this as a friendly glance, not a safety tool. Check <a href="https://drivetexas.org" target="_blank" rel="noopener">DriveTexas</a> before a long trip.</p>
+  <p>Plan a trip uses the public OSRM demo for the route, Photon and OpenStreetMap for places, and the public DriveTexas camera list, all straight from your browser. Their servers can be slow or busy at times.</p>
   <p>Fort Worth, Dallas, Austin and El Paso area cameras do not offer still snapshots, so their pictures here are single frames grabbed from the public DriveTexas live video. They are smaller (352x240) than the snapshot cameras. A few rural stretches have no cameras at all.</p>
 </footer>
 
