@@ -87,7 +87,92 @@
     });
   }
 
+
+  // ---- Watch live (public DriveTexas HLS streams) ----
+  var hls = null, liveList = null, liveListAt = 0, liveToken = 0;
+  var LIST_URL = "https://dtx-e-cdn.maplarge.com/Api/ProcessDirect?request=" + encodeURIComponent(JSON.stringify({action:"table/query",query:{sqlselect:["name","httpsurl","active"],start:0,table:"appgeo/cameraPoint",take:10000}}));
+
+  function getLiveList() {
+    // stream links carry a token that lasts about 10 minutes, so fetch the public list fresh (reuse for 4 minutes)
+    if (liveList && Date.now() - liveListAt < 240000) return Promise.resolve(liveList);
+    return fetch(LIST_URL, { cache: "no-store" }).then(function (r) { if (!r.ok) throw new Error("list " + r.status); return r.json(); }).then(function (j) {
+      var d = j.data.data, m = {};
+      for (var i = 0; i < d.name.length; i++) m[d.name[i]] = d.httpsurl[i];
+      liveList = m; liveListAt = Date.now();
+      return m;
+    });
+  }
+
+  function stopLive() {
+    liveToken++;
+    if (hls) { try { hls.destroy(); } catch (e) {} hls = null; }
+    var v = $("lb-video");
+    try { v.pause(); } catch (e) {}
+    v.removeAttribute("src"); try { v.load(); } catch (e) {}
+    v.hidden = true;
+    $("lb-live-msg").hidden = true;
+  }
+
+  function liveFailed(msg) {
+    stopLive();
+    var c = items[idx];
+    if (c && c.img) $("lb-img").style.display = "block";
+    var m = $("lb-live-msg");
+    m.textContent = msg || "Live video is not available right now. Showing the latest picture instead.";
+    m.hidden = false;
+    var b = $("lb-live-btn"); if (b) { b.disabled = false; b.textContent = "▶ Watch live"; }
+  }
+
+  function startLive() {
+    var c = items[idx];
+    if (!c || !c.dt) return;
+    var my = ++liveToken;
+    var btn = $("lb-live-btn"); if (btn) { btn.disabled = true; btn.textContent = "Starting live video..."; }
+    var m = $("lb-live-msg"); m.hidden = true;
+    getLiveList().then(function (list) {
+      if (my !== liveToken) return;
+      var url = list[c.dt];
+      if (!url) throw new Error("no stream");
+      var v = $("lb-video");
+      v.hidden = false; v.muted = true; v.setAttribute("muted", "");
+      $("lb-img").style.display = "none";
+      var failTimer = setTimeout(function () { if (my === liveToken && v.readyState < 2) liveFailed(); }, 20000);
+      v.onplaying = function () { clearTimeout(failTimer); if (btn) { btn.disabled = false; btn.textContent = "■ Stop live"; btn.setAttribute("data-playing", "1"); } };
+      if (window.Hls && Hls.isSupported()) {
+        if (hls) { try { hls.destroy(); } catch (e) {} }
+        hls = new Hls({ liveSyncDurationCount: 3, manifestLoadingTimeOut: 12000, levelLoadingTimeOut: 12000 });
+        hls.on(Hls.Events.ERROR, function (ev, data) {
+          if (my !== liveToken) return;
+          if (data && data.fatal) { clearTimeout(failTimer); liveFailed(); }
+        });
+        hls.loadSource(url);
+        hls.attachMedia(v);
+        hls.on(Hls.Events.MANIFEST_PARSED, function () { var p = v.play(); if (p && p.catch) p.catch(function () {}); });
+      } else if (v.canPlayType("application/vnd.apple.mpegurl")) {
+        v.src = url;
+        v.onerror = function () { if (my === liveToken) { clearTimeout(failTimer); liveFailed(); } };
+        var p = v.play(); if (p && p.catch) p.catch(function () {});
+      } else {
+        clearTimeout(failTimer);
+        liveFailed("This browser cannot play live video. Showing the latest picture instead.");
+      }
+    }).catch(function () { if (my === liveToken) liveFailed(); });
+  }
+
+  function toggleLive() {
+    var btn = $("lb-live-btn");
+    if (btn && btn.getAttribute("data-playing") === "1") {
+      stopLive();
+      var c = items[idx];
+      if (c && c.img) $("lb-img").style.display = "block";
+      btn.removeAttribute("data-playing"); btn.textContent = "▶ Watch live";
+      return;
+    }
+    startLive();
+  }
+
   function openBox(i) {
+    stopLive();
     idx = (i + items.length) % items.length;
     var c = items[idx];
     var img = $("lb-img");
@@ -105,12 +190,14 @@
       if (c.off_route > 8) bits.push("about " + Math.round(c.off_route) + " miles off the main route");
       if (bits.length) h += '<p class="meta">' + esc(bits.join(" · ")) + "</p>";
       if (c.fun) h += '<p class="fun">👀 ' + esc(c.fun) + "</p>";
+      if (c.dt) h += '<p class="live-row"><button class="live-btn" id="lb-live-btn">▶ Watch live</button> <span class="meta">Public live video from DriveTexas, muted</span></p>';
     }
     $("lb-body").innerHTML = h;
+    var lb = $("lb-live-btn"); if (lb) lb.onclick = toggleLive;
     $("lightbox").hidden = false;
     document.body.style.overflow = "hidden";
   }
-  function closeBox() { $("lightbox").hidden = true; document.body.style.overflow = ""; }
+  function closeBox() { stopLive(); $("lightbox").hidden = true; document.body.style.overflow = ""; }
 
   function show(key) {
     var v = getView(key);
