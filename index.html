@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Traffic Eyes: San Angelo</title>
+<meta name="description" content="Public TxDOT traffic camera views on the roads out of San Angelo, Texas, read by AI.">
+<meta name="theme-color" content="#0f1720">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%91%80%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><span class="eyes">👀</span><div><h1>Traffic Eyes</h1><p>Roads out of San Angelo, TX</p></div></div>
+  <div class="stamp"><span id="updated">Loading...</span><small id="stale"></small></div>
+</header>
+
+<nav id="tabs" class="tabs" aria-label="Pick a destination"></nav>
+
+<section id="verdict" class="verdict" aria-live="polite"></section>
+
+<main>
+  <div id="map" aria-label="Map of the route and camera pins"></div>
+  <div class="legend">
+    <span><i class="dot green"></i>Flowing</span>
+    <span><i class="dot yellow"></i>Slowing</span>
+    <span><i class="dot red"></i>Heavy</span>
+    <span><i class="dot gray"></i>No public picture</span>
+  </div>
+  <section id="list" class="list"></section>
+  <section id="gapnote" class="gapnote"></section>
+</main>
+
+<footer>
+  <p>Pictures come from public TxDOT road cameras and refresh when the site is updated, not live. An AI model reads each snapshot, so its notes can be wrong. Treat this as a friendly glance, not a safety tool. Check <a href="https://drivetexas.org" target="_blank" rel="noopener">DriveTexas</a> before a long trip.</p>
+  <p>Coverage gaps: TxDOT does not publish pictures for the Fort Worth, Dallas, Austin and El Paso city cameras, and there are no cameras on many rural stretches. Those show as gray pins or are simply missing.</p>
+</footer>
+
+<div id="lightbox" class="lightbox" hidden role="dialog" aria-modal="true">
+  <div class="lb-card">
+    <button class="lb-close" id="lb-close" aria-label="Close">×</button>
+    <div class="lb-imgwrap">
+      <button class="lb-nav prev" id="lb-prev" aria-label="Previous camera">‹</button>
+      <img id="lb-img" alt="">
+      <button class="lb-nav next" id="lb-next" aria-label="Next camera">›</button>
+    </div>
+    <div class="lb-body" id="lb-body"></div>
+  </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
