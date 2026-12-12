@@ -95,7 +95,7 @@
   function getLiveList() {
     // stream links carry a token that lasts about 10 minutes, so fetch the public list fresh (reuse for 4 minutes)
     if (liveList && Date.now() - liveListAt < 240000) return Promise.resolve(liveList);
-    return fetch(LIST_URL, { cache: "no-store" }).then(function (r) { if (!r.ok) throw new Error("list " + r.status); return r.json(); }).then(function (j) {
+    return fetch(LIST_URL + "&_=" + Date.now(), { cache: "no-store" }).then(function (r) { if (!r.ok) throw new Error("list " + r.status); return r.json(); }).then(function (j) {
       var d = j.data.data, m = {};
       for (var i = 0; i < d.name.length; i++) m[d.name[i]] = d.httpsurl[i];
       liveList = m; liveListAt = Date.now();
