@@ -2,7 +2,7 @@
   "use strict";
   var $ = function (id) { return document.getElementById(id); };
   var esc = function (s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); };
-  var COLORS = { green: "#2fbf71", yellow: "#f2b705", red: "#e5484d", gray: "#7d8b99", trip: "#5aa9ff" };
+  var COLORS = { green: "#2fbf71", yellow: "#f2b705", red: "#e5484d", gray: "#7d8b99", trip: "#5aa9ff", live: "#8b5cf6" };
   var EMOJI = { green: "✅", yellow: "🟡", red: "🚨", gray: "🌫️", trip: "🧭" };
   var DATA = null, map, layer, current = "near", items = [], idx = 0, ver = "";
 
@@ -14,7 +14,12 @@
   }
   function getView(key) {
     if (key === "trip") return tripView();
-    if (key === "near") return { key: "near", name: "Near home", verdict: DATA.near.verdict, level: DATA.near.level, cams: DATA.near.cams, gaps: [], line: null, via: "The 16 cameras around San Angelo, the Concho Valley highways and Midland-Odessa", gap_note: "" };
+    if (key === "near") {
+      var nl = DATA.near.cams.filter(function (c) { return c.live; }).length;
+      var via = nl ? nl + " live cameras in and around San Angelo, plus the checked cameras on the Concho Valley highways and in Midland-Odessa" : "The 16 cameras around San Angelo, the Concho Valley highways and Midland-Odessa";
+      return { key: "near", name: "Near home", verdict: DATA.near.verdict, level: DATA.near.level, cams: DATA.near.cams, gaps: [], line: null, via: via,
+        gap_note: nl ? "Purple pins are live video only, with no AI read. Tap one and it starts playing." : "" };
+    }
     return DATA.routes.filter(function (r) { return r.key === key; })[0];
   }
   function imgUrl(c) { return c.img ? "img/" + c.img + "?v=" + ver : ""; }
@@ -33,10 +38,11 @@
   function renderVerdict(v) {
     var title = v.verdict || "No report";
     if (v.key === "near") {
-      title = v.level === "green" ? "All " + v.cams.length + " nearby cameras look clear" : (v.level === "gray" ? "No pictures right now" : "Something to glance at near home");
+      var nAI = v.cams.filter(function (c) { return !c.live; }).length;
+      title = v.level === "green" ? "All " + nAI + " checked nearby cameras look clear" : (v.level === "gray" ? "No pictures right now" : "Something to glance at near home");
     }
     if (v.key === "trip") title = v.verdict;
-    var sub = v.key === "trip" ? (v.via || "") : v.key === "near" ? (v.verdict ? v.verdict.split(" | ").join(" · ") : "") : ("Via " + v.via);
+    var sub = v.key === "trip" ? (v.via || "") : v.key === "near" ? ((v.verdict ? v.verdict.split(" | ").join(" · ") : "") + (v.cams.some(function (c) { return c.live; }) ? " · " + v.via : "")) : ("Via " + v.via);
     $("verdict").className = "verdict " + v.level;
     $("verdict").innerHTML = '<div class="big">' + EMOJI[v.level] + '</div><div><b>' + esc(title) + "</b><span>" + esc(sub) + "</span></div>";
   }
@@ -45,12 +51,56 @@
     return L.divIcon({ className: "", html: '<div class="pin ' + status + (extra || "") + '">' + n + "</div>", iconSize: [30, 30], iconAnchor: [15, 15] });
   }
 
+  // Pins that land on top of each other (the downtown San Angelo cameras) fan out in a small ring with a thin line back home.
+  var pinMarks = [], legs = null;
+  function spreadPins() {
+    if (!map || !pinMarks.length) return;
+    if (legs) { legs.remove(); legs = null; }
+    pinMarks.forEach(function (p) { p.m.setLatLng(p.pos); });
+    if (current !== "near") return;
+    var pts = pinMarks.map(function (p) { return map.latLngToLayerPoint(p.pos); });
+    var used = {}, groups = [];
+    for (var i = 0; i < pts.length; i++) {
+      if (!pinMarks[i].live) used[i] = true;
+      if (used[i]) continue;
+      var g = [i]; used[i] = true;
+      for (var k = 0; k < g.length; k++) {
+        for (var j = 0; j < pts.length; j++) {
+          if (!pinMarks[j].live || used[j]) continue;
+          if (pts[g[k]].distanceTo(pts[j]) < 26) { used[j] = true; g.push(j); }
+        }
+      }
+      if (g.length > 1) groups.push(g);
+    }
+    if (!groups.length) return;
+    legs = L.layerGroup().addTo(layer);
+    groups.forEach(function (g) {
+      var cx = 0, cy = 0;
+      g.forEach(function (i) { cx += pts[i].x; cy += pts[i].y; });
+      cx /= g.length; cy /= g.length;
+      var half = Math.ceil(g.length / 2);
+      var rings = g.length > 9 ? [g.slice(0, half), g.slice(half)] : [g];
+      rings.forEach(function (rg, ri) {
+        var R = Math.max(24, (rg.length * 34) / (2 * Math.PI)) + (rings.length > 1 && ri === 1 ? 34 : 0);
+        rg.forEach(function (i, k) {
+          var a = -Math.PI / 2 + (2 * Math.PI * k) / rg.length + (ri ? Math.PI / rg.length : 0);
+          var np = L.point(cx + R * Math.cos(a), cy + R * Math.sin(a));
+          var ll = map.layerPointToLatLng(np);
+          pinMarks[i].m.setLatLng(ll);
+          L.polyline([map.layerPointToLatLng(L.point(cx, cy)), ll], { color: "#8b5cf6", weight: 1.5, opacity: 0.7 }).addTo(legs);
+        });
+      });
+      L.circleMarker(map.layerPointToLatLng(L.point(cx, cy)), { radius: 3, color: "#8b5cf6", fillOpacity: 1, weight: 1 }).addTo(legs);
+    });
+  }
+
   function renderMap(v) {
     if (!map) {
       map = L.map("map", { scrollWheelZoom: false, tap: true });
       L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 18, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' }).addTo(map);
       map.on("click", function () { map.scrollWheelZoom.disable(); });
       map.on("focus", function () { map.scrollWheelZoom.enable(); });
+      map.on("zoomend", spreadPins);
     }
     if (layer) layer.remove();
     layer = L.layerGroup().addTo(map);
@@ -65,23 +115,27 @@
       var last = v.line[v.line.length - 1];
       L.marker(last, { icon: L.divIcon({ className: "", html: '<div class="pin home">🏁</div>', iconSize: [30, 30], iconAnchor: [15, 15] }), zIndexOffset: 400 }).bindTooltip(v.dest.name, { direction: "top", offset: [0, -14] }).addTo(layer);
     }
+    pinMarks = [];
     items.forEach(function (c, i) {
       var pos = c.gap ? c.pos : [c.lat, c.lon];
       pts.push(pos);
       var m = L.marker(pos, { icon: pinIcon(c.n, c.status), zIndexOffset: c.gap ? 100 : 300 }).addTo(layer);
       m.bindTooltip(c.name, { direction: "top", offset: [0, -14] });
       m.on("click", function () { openBox(i); });
+      pinMarks.push({ m: m, pos: pos, live: !!c.live });
     });
     map.invalidateSize();
-    if (pts.length < 2) { map.setView(pts[0], 6); return; }
-    map.fitBounds(L.latLngBounds(pts).pad(0.08));
+    if (pts.length < 2) { map.setView(pts[0], 6); } else { map.fitBounds(L.latLngBounds(pts).pad(0.08)); }
+    spreadPins();
   }
 
   function renderList() {
     var h = "";
     items.forEach(function (c, i) {
-      var thumb = c.img ? '<img class="thumb" loading="lazy" src="' + imgUrl(c) + '" alt="">' : '<div class="nothumb">' + (c.trip ? (c.dt ? "▶ Live video" : "No stream") : "No public picture") + "</div>";
-      var sub = c.trip ? (c.dt ? "Live video" : "No live stream") + " · about mile " + c.miles + (c.off > 0.2 ? " · " + c.off + " mi off the road" : "") : c.gap ? "TxDOT " + esc(c.district) + " camera, about mile " + esc(c.miles) : esc(c.word) + (c.time ? " · " + esc(c.time) : "") + (c.miles != null ? " · about mile " + c.miles : "");
+      var thumb = c.img ? '<img class="thumb" loading="lazy" src="' + imgUrl(c) + '" alt="">' : '<div class="nothumb">' + ((c.trip || c.live) ? ((c.dt || c.hls) ? "▶ Live video" : "No stream") : "No public picture") + "</div>";
+      if (i === 0 && c.live) h += '<h3 class="listhd">📹 Live in and around San Angelo</h3>';
+      if (!c.live && i > 0 && items[i - 1].live) h += '<h3 class="listhd">🛣️ Highways around the Concho Valley and Midland-Odessa</h3>';
+      var sub = c.live ? ("Live video · " + (c.dist != null ? (c.dist < 1 ? "under a mile" : "about " + c.dist + " mi") + " from home · " : "") + "no AI read") : c.trip ? (c.dt ? "Live video" : "No live stream") + " · about mile " + c.miles + (c.off > 0.2 ? " · " + c.off + " mi off the road" : "") : c.gap ? "TxDOT " + esc(c.district) + " camera, about mile " + esc(c.miles) : esc(c.word) + (c.time ? " · " + esc(c.time) : "") + (c.miles != null ? " · about mile " + c.miles : "");
       h += '<button class="row" data-i="' + i + '"><span class="num"><span class="pin ' + c.status + '" style="position:static">' + c.n + '</span></span>' + thumb + '<span class="txt"><div class="nm">' + esc(c.name) + '</div><div class="sub">' + sub + "</div></span></button>";
     });
     if (!items.length) h = '<p class="gapnote">No cameras for this view.</p>';
@@ -122,20 +176,20 @@
     var c = items[idx];
     if (c && c.img) $("lb-img").style.display = "block";
     var m = $("lb-live-msg");
-    m.textContent = msg || (c && c.trip ? "Live video is not available for this camera right now." : "Live video is not available right now. Showing the latest picture instead.");
+    m.textContent = msg || (c && (c.trip || c.live) ? "Live video is not available for this camera right now." : "Live video is not available right now. Showing the latest picture instead.");
     m.hidden = false;
     var b = $("lb-live-btn"); if (b) { b.disabled = false; b.textContent = "▶ Watch live"; }
   }
 
   function startLive() {
     var c = items[idx];
-    if (!c || !c.dt) return;
+    if (!c || !(c.dt || c.hls)) return;
     var my = ++liveToken;
     var btn = $("lb-live-btn"); if (btn) { btn.disabled = true; btn.textContent = "Starting live video..."; }
     var m = $("lb-live-msg"); m.hidden = true;
-    getLiveList().then(function (list) {
+    (c.hls ? Promise.resolve({}) : getLiveList()).then(function (list) {
       if (my !== liveToken) return;
-      var url = list[c.dt];
+      var url = c.hls || list[c.dt];
       if (!url) throw new Error("no stream");
       var v = $("lb-video");
       v.hidden = false; v.muted = true; v.setAttribute("muted", "");
@@ -196,6 +250,10 @@
     var h = '<h2>' + c.n + ". " + esc(c.name) + "</h2>";
     if (c.gap) {
       h += '<span class="chip gray">No public picture</span><p class="meta">TxDOT lists this ' + esc(c.district) + ' camera, but it publishes no snapshot for it, so there is nothing to show or read.</p>';
+    } else if (c.live) {
+      h += '<span class="chip live">Live video</span><span class="meta"> ' + (c.dist != null ? (c.dist < 1 ? "under a mile" : "about " + c.dist + " mi") + " from home" : "") + "</span>";
+      h += '<p class="tiny">Live camera with no AI read, so there is no note or traffic status for it.</p>';
+      h += '<p class="live-row"><button class="live-btn" id="lb-live-btn">▶ Watch live</button> <span class="meta">' + esc(c.source || "Public live video") + ', muted</span></p>';
     } else if (c.trip) {
       h += '<span class="chip trip">' + (c.dt ? "Live video" : "No stream") + '</span><span class="meta">about mile ' + c.miles + " from San Angelo" + (c.off > 0.2 ? ", " + c.off + " mi off the road" : "") + "</span>";
       h += '<p class="tiny">Custom trips have no AI read, so there is no note or traffic status for this camera.</p>';
@@ -218,7 +276,7 @@
     var lb = $("lb-live-btn"); if (lb) lb.onclick = toggleLive;
     $("lightbox").hidden = false;
     document.body.style.overflow = "hidden";
-    if (c.trip && c.dt) startLive();
+    if ((c.trip && c.dt) || (c.live && (c.dt || c.hls))) startLive();
   }
   function closeBox() { stopLive(); $("lightbox").hidden = true; document.body.style.overflow = ""; }
 

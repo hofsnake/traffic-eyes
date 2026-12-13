@@ -92,3 +92,7 @@ footer{max-width:1100px;margin:0 auto;padding:6px 18px 40px;color:var(--muted);f
 .quick{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
 .qbtn{border:1px solid var(--line);background:var(--panel2);color:var(--text);border-radius:999px;padding:6px 12px;font:inherit;font-size:13px;cursor:pointer}
 .linkbtn{border:0;background:none;color:var(--accent);font:inherit;font-size:12.5px;text-decoration:underline;cursor:pointer;padding:0}
+.pin.live{background:#8b5cf6;color:#fff}
+.chip.live{background:#8b5cf6;color:#fff}
+.dot.live{background:#8b5cf6}
+.listhd{font-size:14px;margin:14px 4px 6px;color:var(--muted);font-weight:600}
